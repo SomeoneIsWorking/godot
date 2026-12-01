@@ -1981,6 +1981,9 @@ void DisplayServerX11::show_window(DisplayServerEnums::WindowID p_id) {
 		hints.push_back(XInternAtom(x11_display, "_NET_WM_STATE_HIDDEN", False));
 	}
 	XChangeProperty(x11_display, wd.x11_window, XInternAtom(x11_display, "_NET_WM_STATE", False), XA_ATOM, 32, PropModeReplace, (unsigned char *)hints.ptr(), hints.size());
+	if (wd.maximized && !_wm_supports_maximize()) {
+		_fill_usable_rect(p_id);
+	}
 
 	_update_motif_wm_hints(p_id);
 
@@ -2987,9 +2990,56 @@ bool DisplayServerX11::window_is_maximize_allowed(DisplayServerEnums::WindowID p
 	return _window_maximize_check(p_window, "_NET_WM_ALLOWED_ACTIONS");
 }
 
+// Whether the window manager lists maximizing in `_NET_SUPPORTED`; gamescope, for one, doesn't.
+bool DisplayServerX11::_wm_supports_maximize() const {
+	Atom supported = XInternAtom(x11_display, "_NET_SUPPORTED", True);
+	if (supported == None) {
+		return false;
+	}
+	Atom max_horz = XInternAtom(x11_display, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+	Atom max_vert = XInternAtom(x11_display, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+	Atom type;
+	int format;
+	unsigned long len;
+	unsigned long remaining;
+	unsigned char *data = nullptr;
+	bool horz = false;
+	bool vert = false;
+	if (XGetWindowProperty(x11_display, DefaultRootWindow(x11_display), supported, 0, 4096, False, XA_ATOM, &type, &format, &len, &remaining, &data) == Success && data) {
+		const Atom *atoms = (const Atom *)data;
+		for (unsigned long i = 0; i < len; i++) {
+			horz = horz || atoms[i] == max_horz;
+			vert = vert || atoms[i] == max_vert;
+		}
+		XFree(data);
+	}
+	return horz && vert;
+}
+
+// Maximizes the window itself where the window manager can't: it fills the usable rect of its screen.
+void DisplayServerX11::_fill_usable_rect(DisplayServerEnums::WindowID p_window) {
+	WindowData &wd = windows[p_window];
+	Rect2i usable = screen_get_usable_rect(window_get_current_screen(p_window));
+	if (!usable.has_area()) {
+		return;
+	}
+	wd.unmaximized_rect = Rect2i(wd.position, wd.size);
+	XMoveResizeWindow(x11_display, wd.x11_window, usable.position.x, usable.position.y, usable.size.width, usable.size.height);
+}
+
 void DisplayServerX11::_set_wm_maximized(DisplayServerEnums::WindowID p_window, bool p_enabled) {
 	ERR_FAIL_COND(!windows.has(p_window));
 	WindowData &wd = windows[p_window];
+
+	if (!_wm_supports_maximize()) {
+		if (p_enabled && !wd.maximized) {
+			_fill_usable_rect(p_window);
+		} else if (!p_enabled && wd.maximized && wd.unmaximized_rect.has_area()) {
+			const Rect2i &was = wd.unmaximized_rect;
+			XMoveResizeWindow(x11_display, wd.x11_window, was.position.x, was.position.y, was.size.width, was.size.height);
+			wd.unmaximized_rect = Rect2i();
+		}
+	}
 
 	// Using EWMH -- Extended Window Manager Hints
 	XEvent xev;

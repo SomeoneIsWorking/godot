@@ -186,6 +186,8 @@ class DisplayServerX11 : public DisplayServer {
 		bool focused = true;
 		bool minimized = false;
 		bool maximized = false;
+		// Where it was before it maximized itself, under a window manager that can't (gamescope).
+		Rect2i unmaximized_rect;
 		bool is_popup = false;
 		bool layered_window = false;
 		bool mpass = false;
@@ -386,6 +388,8 @@ class DisplayServerX11 : public DisplayServer {
 
 	Point2i _get_window_position(Window p_window) const;
 	Rect2i _get_window_rect(Window p_window) const;
+	bool _wm_supports_maximize() const;
+	void _fill_usable_rect(DisplayServerEnums::WindowID p_window);
 	void _set_external_window_settings(Window p_window, Window p_parent_transient, DisplayServerEnums::WindowMode p_mode, uint32_t p_flags, const Rect2i &p_rect);
 	void _set_window_taskbar_pager_enabled(Window p_window, bool p_enabled);
 	Rect2i _screens_get_full_rect() const;
