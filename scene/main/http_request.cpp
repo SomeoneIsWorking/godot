@@ -321,6 +321,8 @@ bool HTTPRequest::_handle_response(bool *ret_value) {
 					// 301, 302, and 303 are changed to GET for unsafe methods.
 					// See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4-3.1
 					method = HTTPClient::METHOD_GET;
+					// A GET carries no body; servers such as Google's refuse one with 400.
+					request_data.clear();
 					// Content headers should be dropped if changing method.
 					// See: https://www.rfc-editor.org/rfc/rfc9110#section-15.4-6.2.1
 					Vector<String> req_headers;
